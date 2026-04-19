@@ -1,0 +1,364 @@
+{
+  "name": "Monthly Rent Request",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtHour": 13
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1b24dc52-da79-4526-afb8-fff3ef3d1a61",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5478ac60-04e0-4892-b47b-924b096abe0b",
+              "name": "date",
+              "value": "={{ $json.date }}",
+              "type": "string"
+            },
+            {
+              "id": "a1acc156-63e7-4f82-90e1-ee4e8e18a440",
+              "name": "bill_amt",
+              "value": "={{ $json.text.split(\"\\nAmount to be withdrawn: $\")[1].split(\" SurePay withdrawal date: \")[0] }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "69876658-6aa7-409d-a81e-aef303d6f0fc",
+      "name": "Extract Bill Amount"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "746b8c2c-b469-41f8-970e-986d110f5139",
+              "name": "invoice_gen_date",
+              "value": "={{ new Date($json.updatedAt).toString() }}",
+              "type": "string"
+            },
+            {
+              "id": "96e0b5d1-850a-4881-8313-1310d7e1144d",
+              "name": "elec_bill_date",
+              "value": "={{ new Date($('Extract Bill Amount').item.json.date).toString() }}",
+              "type": "string"
+            },
+            {
+              "id": "94da9bbb-a6ab-47a5-b563-13bbc7f56061",
+              "name": "elec_bill_amt",
+              "value": "={{ $json.electric }}",
+              "type": "number"
+            },
+            {
+              "id": "7cdedb49-8331-461b-ac94-7ce1ea706fbc",
+              "name": "web_bill_amt",
+              "value": "={{ $json.internet }}",
+              "type": "number"
+            },
+            {
+              "id": "94d73b68-9de0-4950-9b43-2e6a1409dfec",
+              "name": "rent",
+              "value": "={{ $json.rent }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        0
+      ],
+      "id": "dd8250dd-099b-4679-a4ce-05aec02d6962",
+      "name": "Extrapolate Bill Amounts"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "26ad3cde-a72e-4175-8227-1f91da590469",
+              "name": "invoice_gen_date",
+              "value": "={{ $json.invoice_gen_date }}",
+              "type": "string"
+            },
+            {
+              "id": "3b9f2adc-3b3a-4a76-8836-7f2c4118f2fe",
+              "name": "amount_due",
+              "value": "={{ (($json.elec_bill_amt / 2) + ($json.web_bill_amt / 2) + $json.rent).toFixed(2) }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "b44ca6d3-15c4-43e8-a088-3e38d7d25704",
+      "name": "amount_due"
+    },
+    {
+      "parameters": {
+        "channel_id": "a18e0c47-08ca-4b11-bf2a-6b1851cb81dd",
+        "notification": "=Amount due this month: {{ $json.amount_due }}\nhttps://venmo.com/{{ $('Update electric in rent_items').item.json.venmo_user }}?txn=request&amount={{ $json.amount_due }}"
+      },
+      "type": "n8n-nodes-pushinator.pushinator",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "c76cb643-5606-4c45-88b7-618527be71df",
+      "name": "Pushinator",
+      "credentials": {
+        "pushinatorApi": {
+          "id": "GYdTQW4cwszOGdI1",
+          "name": "Pushinator account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 1,
+        "simple": false,
+        "filters": {
+          "q": "subject:SRP eNote: Bill available",
+          "receivedAfter": "={{ d = $now.minus(1, 'month') }}",
+          "sender": "enotify@srpnet.com"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a8c07f1d-45b9-437d-ace3-533759ea3984",
+      "name": "Get last electric bill",
+      "webhookId": "8d492837-295f-493e-8328-544971255314",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OR0hONBHip6XZlre",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "6RQSyooyax5gTv4V",
+          "mode": "list",
+          "cachedResultName": "rent_items",
+          "cachedResultUrl": "/projects/NhYEtgiy2iBWxbO2/datatables/6RQSyooyax5gTv4V"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "=1"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "electric": "={{ $json.bill_amt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "rent",
+              "displayName": "rent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "internet",
+              "displayName": "internet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "electric",
+              "displayName": "electric",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "aef0dea4-9f5e-428e-8354-635db3419401",
+      "name": "Update electric in rent_items"
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Get last electric bill').item.json.id }}",
+        "labelIds": [
+          "Label_7018830381091483477"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "2d25e14d-5988-4b33-b6aa-0826e5cdc3a4",
+      "name": "Add label to message",
+      "webhookId": "a9fcdf8b-c9c7-497b-9cc2-85e0fce517a9",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OR0hONBHip6XZlre",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get last electric bill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Bill Amount": {
+      "main": [
+        [
+          {
+            "node": "Update electric in rent_items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrapolate Bill Amounts": {
+      "main": [
+        [
+          {
+            "node": "amount_due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "amount_due": {
+      "main": [
+        [
+          {
+            "node": "Pushinator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get last electric bill": {
+      "main": [
+        [
+          {
+            "node": "Extract Bill Amount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update electric in rent_items": {
+      "main": [
+        [
+          {
+            "node": "Extrapolate Bill Amounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pushinator": {
+      "main": [
+        [
+          {
+            "node": "Add label to message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "995d0b0f-e043-4857-9459-89a26c4517c6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ef275d739e4c594a8be02597df2aa83aa22f75d1d07b61e74a05850efb5a5f26"
+  },
+  "id": "tOUq01cz58mtotcv",
+  "tags": []
+}
